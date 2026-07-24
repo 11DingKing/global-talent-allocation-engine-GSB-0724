@@ -119,19 +119,27 @@ python -m seeds.seed
 ```bash
 # 在项目根目录（需安装 dev 依赖）
 pip install -e ".[dev]"
+
+# 运行单元测试（SQLite 内存数据库，无需外部依赖，快速）
 pytest tests/ -v
+# 预期输出：58 passed, 19 skipped
+
+# 运行包含 PostgreSQL 16 / Redis 7 / Celery 的集成测试（需要 Docker）
+pytest tests/ -v --run-integration
+# 预期输出：77 passed
 ```
 
-预期输出：**58 passed**
+单元测试覆盖所有核心业务逻辑，使用 SQLite 内存数据库，无需任何外部服务即可运行。集成测试通过 testcontainers 自动启动 PostgreSQL 16 和 Redis 7 容器，验证真实数据库的行锁、聚合查询、Celery 异步任务队列等在生产环境下的行为。
 
 ### 测试覆盖范围
 
-| 测试文件 | 覆盖场景 |
-|----------|---------|
-| `test_matching.py` | 时区重叠计算、认证等级排序、硬过滤（语言/认证/利益冲突/容量/不活跃）、权重校验（和为100）、领域/预算/负载软评分、无候选人时返回未满足条件、每位候选人含原因和分项得分 |
-| `test_capacity.py` | 跨周容量分配、单周上限检查、重复发布拒绝、取消释放容量、调整工时（延长/增加/超量拒绝/日期平移）、容量日历查询 |
-| `test_concurrency.py` | 两线程同时发布同一人才仅一个成功、两项目不同周容量可同时发布成功 |
-| `test_api.py` | 全部 REST API 端点集成测试（CRUD、匹配任务、发布/取消流程） |
+| 测试文件 | 类型 | 覆盖场景 |
+|----------|------|---------|
+| `test_matching.py` | 单元 | 时区重叠计算、认证等级排序、硬过滤（语言/认证/利益冲突/容量/不活跃）、权重校验（和为100）、领域/预算/负载软评分、无候选人时返回未满足条件、每位候选人含原因和分项得分 |
+| `test_capacity.py` | 单元 | 跨周容量分配、单周上限检查、重复发布拒绝、取消释放容量、调整工时（延长/增加/超量拒绝/日期平移）、容量日历查询 |
+| `test_concurrency.py` | 单元 | 两线程同时发布同一人才仅一个成功（SQLite BEGIN IMMEDIATE 模拟）、两项目不同周容量可同时发布成功 |
+| `test_api.py` | 单元 | 全部 REST API 端点集成测试（CRUD、匹配任务、发布/取消流程） |
+| `test_integration.py` | 集成 | PostgreSQL 真实硬过滤/权重/跨周容量/FOR UPDATE并发锁/取消释放/工时调整/时区重叠；Celery + Redis 异步匹配任务全链路（真实 broker/worker/result backend） |
 
 ### 端到端手动验收
 

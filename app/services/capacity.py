@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 from typing import Optional, Any
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.models.models import (
@@ -60,8 +60,8 @@ def publish_plan_atomic(
     week_allocs = _compute_week_allocations(db, talent_id, project)
 
     for wk, hours in week_allocs:
-        row = db.execute(
-            select(func.coalesce(func.sum(CapacityAllocation.hours_allocated), 0))
+        existing_rows = db.execute(
+            select(CapacityAllocation)
             .where(
                 and_(
                     CapacityAllocation.talent_id == talent_id,
@@ -69,7 +69,8 @@ def publish_plan_atomic(
                 )
             )
             .with_for_update()
-        ).scalar() or 0.0
+        ).scalars().all()
+        row = sum(a.hours_allocated for a in existing_rows)
 
         remaining = talent.weekly_capacity_hours - row
         if remaining < hours:
@@ -236,8 +237,8 @@ def adjust_project(
             delta = new_h - old_h
             if delta <= 0:
                 continue
-            other_used = db.execute(
-                select(func.coalesce(func.sum(CapacityAllocation.hours_allocated), 0))
+            other_rows = db.execute(
+                select(CapacityAllocation)
                 .where(
                     and_(
                         CapacityAllocation.talent_id == plan.talent_id,
@@ -245,7 +246,8 @@ def adjust_project(
                         CapacityAllocation.project_id != project_id,
                     )
                 )
-            ).scalar() or 0.0
+            ).scalars().all()
+            other_used = sum(a.hours_allocated for a in other_rows)
             new_total = other_used + new_h
             if new_total > talent.weekly_capacity_hours:
                 remaining = talent.weekly_capacity_hours - other_used - old_h
